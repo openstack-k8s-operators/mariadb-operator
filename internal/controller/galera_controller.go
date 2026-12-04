@@ -454,8 +454,9 @@ func injectGcommURI(ctx context.Context, h *helper.Helper, config *rest.Config, 
 // retrieveSequenceNumber probes a pod's galera instance for sequence number
 func retrieveSequenceNumber(ctx context.Context, helper *helper.Helper, config *rest.Config, instance *mariadbv1.Galera, pod *corev1.Pod) (errStr []string, err error) {
 	errStr = nil
-	err = mariadb.ExecInPod(ctx, helper, config, instance.Namespace, pod.Name, "galera",
+	err = mariadb.ExecInPodWithTimeout(ctx, helper, config, instance.Namespace, pod.Name, "galera",
 		[]string{"/bin/bash", "/var/lib/operator-scripts/detect_last_commit.sh"},
+		mariadb.RecoveryExecTimeout,
 		func(stdout *bytes.Buffer, stderr *bytes.Buffer) error {
 			var attr mariadbv1.GaleraAttributes
 			if err := json.Unmarshal(stdout.Bytes(), &attr); err != nil {
