@@ -86,8 +86,14 @@ def get_cid(api: APIServer, namespace: str, pod_name: str) -> str:
     if 'status' in pod and 'containerStatuses' in pod['status']:
         for cstatus in pod['status']['containerStatuses']:
             if cstatus['name'] == 'galera':
-                # status of container should report 'running' for the containerID
-                # key to be present in the returned status, otherwise a retry is attempted
+                # Only a running container's ID identifies the container this
+                # script is executing in. Right after a restart the kubelet can
+                # still describe the previous container, and reporting that ID
+                # makes the operator treat our state as stale and discard it.
+                # Both a missing ID and a non-running container raise KeyError
+                # so the decorator retries until the kubelet catches up.
+                if 'running' not in cstatus.get('state', {}):
+                    raise KeyError("'galera' container is not running yet")
                 return cstatus['containerID']
     raise KeyError("ContainerID not found for 'galera'")
 
