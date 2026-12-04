@@ -454,8 +454,9 @@ func injectGcommURI(ctx context.Context, h *helper.Helper, config *rest.Config, 
 // retrieveSequenceNumber probes a pod's galera instance for sequence number
 func retrieveSequenceNumber(ctx context.Context, helper *helper.Helper, config *rest.Config, instance *mariadbv1.Galera, pod *corev1.Pod) (errStr []string, err error) {
 	errStr = nil
-	err = mariadb.ExecInPod(ctx, helper, config, instance.Namespace, pod.Name, "galera",
+	err = mariadb.ExecInPodWithTimeout(ctx, helper, config, instance.Namespace, pod.Name, "galera",
 		[]string{"/bin/bash", "/var/lib/operator-scripts/detect_last_commit.sh"},
+		mariadb.RecoveryExecTimeout,
 		func(stdout *bytes.Buffer, stderr *bytes.Buffer) error {
 			var attr mariadbv1.GaleraAttributes
 			if err := json.Unmarshal(stdout.Bytes(), &attr); err != nil {
@@ -1516,7 +1517,13 @@ func (r *GaleraReconciler) Reconcile(ctx context.Context, req ctrl.Request) (res
 			return ctrl.Result{RequeueAfter: time.Duration(3) * time.Second}, nil
 		}
 
-		return ctrl.Result{}, nil
+		// Requeue while a joiner is still pending. The checks that decide
+		// whether a pod is waiting for a gcomm URI are execs, and an exec
+		// that times out or hits a transient error makes the pod look "not
+		// waiting" for this reconcile. If nothing else queues an event, the
+		// operator would not look again until the pod's startup probe
+		// restarts it, up to 240s later.
+		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
 	// We reached the end of the Reconcile, update the Ready condition based on
