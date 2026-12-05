@@ -19,6 +19,14 @@ else
     export MYSQL_PWD="${DB_ROOT_PASSWORD}"
 fi
 
+# OSPRH-41476: mysql_root_auth.sh runs 'set +eu' and is sourced into this
+# shell, so errexit has to be re-armed here for the rest of startup. Without
+# it, a failure of the state report below goes unnoticed and this pod falls
+# through to the gcomm URI wait loop, where the operator has no reason to
+# ever send it a URI, so it idles until the startup probe kills it.
+# Only errexit is restored: nounset is not needed to catch that failure.
+set -e
+
 URI_FILE=/var/lib/mysql/gcomm_uri
 
 rm -f /var/lib/mysql/mysql.sock
