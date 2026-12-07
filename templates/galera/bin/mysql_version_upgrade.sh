@@ -129,10 +129,18 @@ echo "Upgrade complete.  Will shut down mysql now"
 # cache will not be set up yet
 MYSQL_ROOT_AUTH_BYPASS_CHECKS=true
 
-# get the root password
-source /var/lib/operator-scripts/mysql_root_auth.sh
+# get the root password. Ignore a failure here. As noted above, the
+# container exits whether or not the shutdown works.
+source /var/lib/operator-scripts/mysql_root_auth.sh || true
 
-# do the shutdown
-mysqladmin --socket="${UPGRADE_SOCKET}" -uroot -p"${DB_ROOT_PASSWORD}" shutdown
-
-echo "shutdown complete"
+# do the shutdown. A failure is ignored here too. This server already runs
+# the new version on upgraded data files, so the next start recovers them at
+# the same version. Still print a warning when it fails, because that helps
+# when someone investigates a slow or failed upgrade.
+if mysqladmin --socket="${UPGRADE_SOCKET}" -uroot -p"${DB_ROOT_PASSWORD:-}" shutdown; then
+    echo "shutdown complete"
+else
+    echo "WARNING: mysqladmin shutdown failed; mysqld will be killed when this" \
+         "container exits and the data files will be crash-recovered on the" \
+         "next start" >&2
+fi

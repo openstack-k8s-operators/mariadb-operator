@@ -1,4 +1,14 @@
 #!/bin/bash
+
+# This script is sourced, not executed, so it runs in the caller's shell.
+# The code below needs errexit and nounset turned off. It reads optional
+# variables that have no default, and it checks the exit codes of commands
+# that are allowed to fail. The code runs inside a function that starts with
+# 'local -', so bash restores the caller's own flags when the function
+# returns. Each caller keeps the error handling it set for itself.
+# The code is not indented, so that git blame still works for it.
+_mysql_root_auth() {
+local -
 set +eu
 
 POD_NAME=$(hostname)
@@ -207,3 +217,6 @@ fi
 
 export MYSQL_PWD
 export DB_ROOT_PASSWORD
+}
+
+_mysql_root_auth

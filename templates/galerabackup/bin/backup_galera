@@ -164,6 +164,15 @@ find ${TRANSFER_DIR} -maxdepth 1 -name '*sst.pid' -delete
 #
 log "Retrieve user credentials for Galera cluster ${DB}"
 export MYSQL_CONN_PARAMS=$MYSQL_OPTS
+# Turn off errexit and nounset from here to the end, starting with the
+# credential fetch. The garbd SST request below is retried with
+# 'cmd; res=$?'. With errexit on, the script would exit on the first failure
+# before it reads res. Also, a failed fetch leaves $MYSQL_PWD unset. The
+# script should then go on and report the authentication error below,
+# instead of exiting here. pipefail stays on, as the header sets it on
+# purpose.
+set +eu
+
 . /var/lib/operator-scripts/mysql_root_auth.sh
 dbpass=$MYSQL_PWD
 test -n "$MYSQL_PWD"
