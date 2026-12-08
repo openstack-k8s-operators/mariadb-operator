@@ -349,8 +349,15 @@ func getWaitingPodsMissingAttributes(ctx context.Context, pods []corev1.Pod, ins
 					attrFound = false
 				}
 			}
-			if !attrFound && isGaleraContainerStartedAndWaiting(ctx, &pod, instance, h, config) {
-				ret = append(ret, pod)
+			if !attrFound {
+				// Ignore a failed check here. This function only handles
+				// pods whose scripts do not report their own state. While
+				// such pods exist, the reconcile requeues until all replicas
+				// are available, so the check runs again anyway.
+				waiting, _ := isGaleraContainerStartedAndWaiting(ctx, &pod, instance, h, config)
+				if waiting {
+					ret = append(ret, pod)
+				}
 			}
 		}
 	}
@@ -378,11 +385,20 @@ func retrieveAttributesForPods(ctx context.Context, pods []corev1.Pod, instance 
 // NOTE: a pod is considered 'ready to join' when its main container is
 // started and its inner process is currently waiting for a gcomm URI
 // (i.e. it is not running mysqld)
-func getPodsWaitingForGcomm(ctx context.Context, pods []corev1.Pod, instance *mariadbv1.Galera, h *helper.Helper, config *rest.Config) (ret []corev1.Pod) {
+//
+// An error is returned when the state of at least one pod could not be
+// checked. The returned list may then be missing a pod that is ready to join.
+func getPodsWaitingForGcomm(ctx context.Context, pods []corev1.Pod, instance *mariadbv1.Galera, h *helper.Helper, config *rest.Config) (ret []corev1.Pod, execErr error) {
 	for _, pod := range pods {
-		if isPodRunning(&pod) && !podutils.IsPodReady(&pod) &&
-			isGaleraContainerStartedAndWaiting(ctx, &pod, instance, h, config) {
-			ret = append(ret, pod)
+		if isPodRunning(&pod) && !podutils.IsPodReady(&pod) {
+			waiting, err := isGaleraContainerStartedAndWaiting(ctx, &pod, instance, h, config)
+			if err != nil {
+				execErr = err
+				continue
+			}
+			if waiting {
+				ret = append(ret, pod)
+			}
 		}
 	}
 	return
@@ -413,8 +429,12 @@ func isGaleraContainerRunningMysqld(ctx context.Context, pod *corev1.Pod, instan
 	return err == nil && running
 }
 
-// isGaleraContainerStartedAndWaiting checks whether the galera container is waiting for a gcomm_uri file
-func isGaleraContainerStartedAndWaiting(ctx context.Context, pod *corev1.Pod, instance *mariadbv1.Galera, h *helper.Helper, config *rest.Config) bool {
+// isGaleraContainerStartedAndWaiting checks whether the galera container is waiting for a gcomm_uri file.
+// The check command exits non-zero when the container is not waiting. That is
+// a valid answer, so it returns false with no error. It returns an error only
+// when the command did not run or did not finish, and the pod's state is
+// unknown.
+func isGaleraContainerStartedAndWaiting(ctx context.Context, pod *corev1.Pod, instance *mariadbv1.Galera, h *helper.Helper, config *rest.Config) (bool, error) {
 	waiting := false
 	err := mariadb.ExecInPod(ctx, h, config, instance.Namespace, pod.Name, "galera",
 		[]string{"/bin/bash", "-c", "test ! -f /var/lib/mysql/gcomm_uri && pgrep -aP1 | grep -o detect_gcomm_and_start.sh"},
@@ -423,7 +443,10 @@ func isGaleraContainerStartedAndWaiting(ctx context.Context, pod *corev1.Pod, in
 			waiting = (predicate == "detect_gcomm_and_start.sh")
 			return nil
 		})
-	return err == nil && waiting
+	if mariadb.ExecFailed(err) {
+		return false, err
+	}
+	return err == nil && waiting, nil
 }
 
 ///
@@ -1375,6 +1398,12 @@ func (r *GaleraReconciler) Reconcile(ctx context.Context, req ctrl.Request) (res
 		r.clearBootstrapState(instance)
 	}
 
+	// Set when the operator could not check whether a pod is waiting for a
+	// gcomm URI. That pod may be waiting, but it is left out of the joiner
+	// list. The reconcile must then requeue, because no event may arrive for
+	// that pod.
+	var gcommCheckErr error
+
 	if instance.Status.Bootstrapped {
 		// Sync Ready condition.  DeploymentReady is what Galera.IsReady()
 		// reports to consumers such as openstack-operator.  While a
@@ -1420,7 +1449,11 @@ func (r *GaleraReconciler) Reconcile(ctx context.Context, req ctrl.Request) (res
 		if len(readyPods) == 0 {
 			log.Info("Bootstrapped flag is set but no pods are Ready, skipping joiner push")
 		}
-		runningPods := getPodsWaitingForGcomm(ctx, podList.Items, instance, helper, r.config)
+		var runningPods []corev1.Pod
+		runningPods, gcommCheckErr = getPodsWaitingForGcomm(ctx, podList.Items, instance, helper, r.config)
+		if gcommCheckErr != nil {
+			log.Error(gcommCheckErr, "Failed to check whether a pod is waiting for a gcomm URI")
+		}
 		for _, pod := range runningPods {
 			if len(readyPods) == 0 {
 				break
@@ -1514,6 +1547,14 @@ func (r *GaleraReconciler) Reconcile(ctx context.Context, req ctrl.Request) (res
 
 		// Recheck remediation if we couldn't during this reconcile loop
 		if remediationCheckErr != nil {
+			return ctrl.Result{RequeueAfter: time.Duration(3) * time.Second}, nil
+		}
+
+		// Recheck the joiner candidates if we couldn't during this reconcile
+		// loop. A pod whose check failed may be waiting for a gcomm URI, and
+		// it got no URI this time. No event will arrive for it until its
+		// startup probe restarts it, up to 240s later.
+		if gcommCheckErr != nil {
 			return ctrl.Result{RequeueAfter: time.Duration(3) * time.Second}, nil
 		}
 

@@ -3,12 +3,14 @@ package mariadb
 import (
 	"bytes"
 	"context"
+	"errors"
 	"time"
 
 	helper "github.com/openstack-k8s-operators/lib-common/modules/common/helper"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
+	k8sexec "k8s.io/client-go/util/exec"
 	"k8s.io/kubectl/pkg/scheme"
 )
 
@@ -29,6 +31,25 @@ const (
 	// controller forever.
 	RecoveryExecTimeout = 10 * time.Minute
 )
+
+// ExecFailed reports whether an error from ExecInPod means the exec failed to
+// give us an answer.
+//
+// A command that exits non-zero has not failed in this sense. Some commands
+// answer through their exit status. For example, the check for whether a
+// galera container is waiting for a gcomm URI exits 1 when it is not waiting.
+// A non-zero exit status arrives as a k8sexec.ExitError. It is a real answer,
+// so ExecFailed returns false for it. Any other error means the command did
+// not run or did not finish. Examples are a connection error, a pod that no
+// longer exists, and context.DeadlineExceeded from the timeouts above. In
+// those cases the pod's state is unknown, and the caller should check again.
+func ExecFailed(err error) bool {
+	if err == nil {
+		return false
+	}
+	var exitErr k8sexec.ExitError
+	return !errors.As(err, &exitErr)
+}
 
 // ExecInPod - execs a command in a running pod and pass its output to a callback function
 func ExecInPod(ctx context.Context, h *helper.Helper, config *rest.Config, namespace string, pod string, container string, cmd []string, fun func(*bytes.Buffer, *bytes.Buffer) error) error {
