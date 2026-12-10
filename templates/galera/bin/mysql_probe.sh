@@ -190,9 +190,12 @@ function check_mysql_startup {
 # startup probe loops until the node started or joined a galera cluster
 # readiness and liveness probes are run by k8s only after start probe succeeded
 
-case "$1" in
+# nounset is on, so give the arguments a default. The statefulset always
+# passes them. A probe run by hand without them should still print the error
+# message below, instead of failing on an unbound variable.
+case "${1:-}" in
     startup)
-        if [ -z "$2" ]; then
+        if [ -z "${2:-}" ]; then
             echo "startup timeout option missing"
             exit 1
         fi
@@ -222,6 +225,6 @@ case "$1" in
         check_mysql_status wsrep_cluster_status Primary
         ;;
     *)
-        echo "Invalid probe option '$1'"
+        echo "Invalid probe option '${1:-}'"
         exit 1;;
 esac

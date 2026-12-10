@@ -10,7 +10,11 @@ if [ -f /var/lib/operator-scripts/mysql_root_auth.sh ]; then
     #   - disable password check, as when this script runs,
     #     the mysql server has not started yet.
     #   - discard warning logged while fetching new credentials
-    MYSQL_ROOT_AUTH_BYPASS_CHECKS=true source /var/lib/operator-scripts/mysql_root_auth.sh 2>/dev/null
+    # Ignore a failure here. This script only reads the local datadir and
+    # runs mysqld_safe --wsrep-recover. It never connects as root. It must
+    # still report a sequence number when the K8s API is briefly
+    # unreachable, because that is when the operator most needs one.
+    MYSQL_ROOT_AUTH_BYPASS_CHECKS=true source /var/lib/operator-scripts/mysql_root_auth.sh 2>/dev/null || true
 else
     export MYSQL_PWD="${DB_ROOT_PASSWORD}"
 fi
@@ -80,6 +84,17 @@ fi
 
 # If the seqno could not be retrieved, inspect the mysql database
 
+# errexit is off for this block only, because some of its commands are
+# expected to fail. The block comes from clusterlab's galera resource agent
+# (see the note near the top), which does not use errexit. For example, the
+# 'grep -q' below is followed by 'if [ $? -eq 0 ]'. That test only works if a
+# grep that finds no match does not exit the script.
+#
+# mysqld_safe --wsrep-recover is also expected to fail in one case. When the
+# redo log holds a prepared XA transaction, the server aborts. The block then
+# reads the recovered position from the server's log and rolls the
+# transaction back.
+set +e
 if [ -z "$seqno" ] || [ "$seqno" = "-1" ]; then
     tmp=$(mktemp)
 
@@ -121,6 +136,7 @@ if [ -z "$seqno" ] || [ "$seqno" = "-1" ]; then
     fi
     rm -f $tmp
 fi
+set -e
 
 
 if [ -z "$seqno" ]; then
