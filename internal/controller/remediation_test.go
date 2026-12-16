@@ -61,7 +61,7 @@ func remSetup(t *testing.T, instance *mariadbv1.Galera, objs ...client.Object) (
 	s := remScheme(t)
 	c := clientfake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
 	r := &GaleraReconciler{Client: c}
-	h, err := helper.NewHelper(instance, c, k8sfake.NewSimpleClientset(), s, ctrl.Log)
+	h, err := helper.NewHelper(instance, c, k8sfake.NewClientset(), s, ctrl.Log)
 	if err != nil {
 		t.Fatalf("helper.NewHelper: %v", err)
 	}
