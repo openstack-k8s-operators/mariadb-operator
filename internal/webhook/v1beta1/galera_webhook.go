@@ -20,12 +20,9 @@ package v1beta1
 import (
 	"context"
 	"errors"
-	"fmt"
 
-	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
-	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	mariadbv1beta1 "github.com/openstack-k8s-operators/mariadb-operator/api/v1beta1"
@@ -40,7 +37,7 @@ var galeralog = logf.Log.WithName("galera-resource")
 
 // SetupGaleraWebhookWithManager registers the webhook for Galera in the manager.
 func SetupGaleraWebhookWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewWebhookManagedBy(mgr).For(&mariadbv1beta1.Galera{}).
+	return ctrl.NewWebhookManagedBy(mgr, &mariadbv1beta1.Galera{}).
 		WithValidator(&GaleraCustomValidator{}).
 		WithDefaulter(&GaleraCustomDefaulter{}).
 		Complete()
@@ -57,15 +54,10 @@ type GaleraCustomDefaulter struct {
 	// TODO(user): Add more fields as needed for defaulting
 }
 
-var _ webhook.CustomDefaulter = &GaleraCustomDefaulter{}
+var _ admission.Defaulter[*mariadbv1beta1.Galera] = &GaleraCustomDefaulter{}
 
 // Default implements webhook.CustomDefaulter so a webhook will be registered for the Kind Galera.
-func (d *GaleraCustomDefaulter) Default(_ context.Context, obj runtime.Object) error {
-	galera, ok := obj.(*mariadbv1beta1.Galera)
-
-	if !ok {
-		return fmt.Errorf("expected an Galera object but got %T: %w", obj, ErrInvalidObjectType)
-	}
+func (d *GaleraCustomDefaulter) Default(_ context.Context, galera *mariadbv1beta1.Galera) error {
 	galeralog.Info("Defaulting for Galera", "name", galera.GetName())
 
 	// Call the Default method on the Galera type
@@ -88,14 +80,10 @@ type GaleraCustomValidator struct {
 	// TODO(user): Add more fields as needed for validation
 }
 
-var _ webhook.CustomValidator = &GaleraCustomValidator{}
+var _ admission.Validator[*mariadbv1beta1.Galera] = &GaleraCustomValidator{}
 
 // ValidateCreate implements webhook.CustomValidator so a webhook will be registered for the type Galera.
-func (v *GaleraCustomValidator) ValidateCreate(_ context.Context, obj runtime.Object) (admission.Warnings, error) {
-	galera, ok := obj.(*mariadbv1beta1.Galera)
-	if !ok {
-		return nil, fmt.Errorf("expected a Galera object but got %T: %w", obj, ErrInvalidObjectType)
-	}
+func (v *GaleraCustomValidator) ValidateCreate(_ context.Context, galera *mariadbv1beta1.Galera) (admission.Warnings, error) {
 	galeralog.Info("Validation for Galera upon creation", "name", galera.GetName())
 
 	// Call the ValidateCreate method on the Galera type
@@ -103,11 +91,7 @@ func (v *GaleraCustomValidator) ValidateCreate(_ context.Context, obj runtime.Ob
 }
 
 // ValidateUpdate implements webhook.CustomValidator so a webhook will be registered for the type Galera.
-func (v *GaleraCustomValidator) ValidateUpdate(_ context.Context, oldObj, newObj runtime.Object) (admission.Warnings, error) {
-	galera, ok := newObj.(*mariadbv1beta1.Galera)
-	if !ok {
-		return nil, fmt.Errorf("expected a Galera object for the newObj but got %T: %w", newObj, ErrInvalidObjectType)
-	}
+func (v *GaleraCustomValidator) ValidateUpdate(_ context.Context, oldObj, galera *mariadbv1beta1.Galera) (admission.Warnings, error) {
 	galeralog.Info("Validation for Galera upon update", "name", galera.GetName())
 
 	// Call the ValidateUpdate method on the Galera type
@@ -115,11 +99,7 @@ func (v *GaleraCustomValidator) ValidateUpdate(_ context.Context, oldObj, newObj
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type Galera.
-func (v *GaleraCustomValidator) ValidateDelete(_ context.Context, obj runtime.Object) (admission.Warnings, error) {
-	galera, ok := obj.(*mariadbv1beta1.Galera)
-	if !ok {
-		return nil, fmt.Errorf("expected a Galera object but got %T: %w", obj, ErrInvalidObjectType)
-	}
+func (v *GaleraCustomValidator) ValidateDelete(_ context.Context, galera *mariadbv1beta1.Galera) (admission.Warnings, error) {
 	galeralog.Info("Validation for Galera upon deletion", "name", galera.GetName())
 
 	// Call the ValidateDelete method on the Galera type
