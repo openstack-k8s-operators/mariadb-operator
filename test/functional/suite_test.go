@@ -111,6 +111,15 @@ var _ = BeforeSuite(func() {
 	Expect(err).NotTo(HaveOccurred())
 	//+kubebuilder:scaffold:scheme
 
+	// Initialize the CRD field defaults (from environment variables or
+	// their built-in fallbacks) the same way cmd/main.go does, so the
+	// defaulting webhook fills fields like spec.containerImage. Without
+	// this, Galera creation fails CRD validation: controller-runtime
+	// >= v0.23 no longer materializes absent non-omitempty fields as
+	// empty strings in the webhook patch, so the missing default is no
+	// longer masked.
+	mariadbv1.SetupDefaults()
+
 	logger = ctrl.Log.WithName("---Test---")
 
 	k8sClient, err = client.New(cfg, client.Options{Scheme: scheme.Scheme})
