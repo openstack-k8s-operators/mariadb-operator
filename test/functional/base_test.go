@@ -35,7 +35,10 @@ const (
 )
 
 func CreateGaleraConfig(namespace string, spec map[string]any) client.Object {
-	name := uuid.New().String()
+	// Galera-derived Service names must satisfy the DNS-1035 requirement,
+	// which requires an alphabetic first character. A bare UUID is otherwise
+	// randomly invalid when it starts with a digit.
+	name := "galera-" + uuid.New().String()
 
 	raw := map[string]any{
 		"apiVersion": "mariadb.openstack.org/v1beta1",

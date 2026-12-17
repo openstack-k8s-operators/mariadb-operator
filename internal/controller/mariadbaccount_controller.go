@@ -136,7 +136,7 @@ func (r *MariaDBAccountReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	instance.Status.Conditions.Init(&cl)
 
 	if instance.DeletionTimestamp.IsZero() || isNewInstance { //revive:disable:indent-error-flow
-		return r.reconcileCreateOrUpdate(ctx, log, helper, instance, isNewInstance)
+		return r.reconcileCreateOrUpdate(ctx, log, helper, instance)
 	} else {
 		return r.reconcileDelete(ctx, log, helper, instance)
 	}
@@ -146,12 +146,10 @@ func (r *MariaDBAccountReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 // reconcileCreateOrUpdate - run reconcile for case where delete timestamp is zero
 func (r *MariaDBAccountReconciler) reconcileCreateOrUpdate(
 	ctx context.Context, log logr.Logger,
-	helper *helper.Helper, instance *databasev1beta1.MariaDBAccount, isNewInstance bool) (result ctrl.Result, _err error) {
+	helper *helper.Helper, instance *databasev1beta1.MariaDBAccount) (result ctrl.Result, _err error) {
 
 	var mariadbDatabase *databasev1beta1.MariaDBDatabase
 	var err error
-
-	log.Info("Reconcile MariaDBAccount create or update")
 
 	if instance.IsUserAccount() {
 		// for User account, get a handle to the current, active MariaDBDatabase.
@@ -199,17 +197,7 @@ func (r *MariaDBAccountReconciler) reconcileCreateOrUpdate(
 
 	var jobDef *batchv1.Job
 
-	var createOrUpdate string
-	if isNewInstance {
-		createOrUpdate = "create"
-	} else {
-		createOrUpdate = "update"
-	}
-
 	if instance.IsUserAccount() {
-		log.Info(fmt.Sprintf("Checking %s account job '%s' MariaDBDatabase '%s'",
-			createOrUpdate,
-			instance.Name, mariadbDatabase.Spec.Name))
 		jobDef, err = mariadb.CreateOrUpdateDbAccountJob(
 			dbGalera, instance, mariadbDatabase.Spec.Name, dbHostname,
 			dbContainerImage, serviceAccountName, dbGalera.Spec.NodeSelector)
@@ -217,8 +205,6 @@ func (r *MariaDBAccountReconciler) reconcileCreateOrUpdate(
 			return ctrl.Result{}, err
 		}
 	} else {
-		log.Info(fmt.Sprintf("Checking %s system account job '%s'", createOrUpdate,
-			instance.Name))
 		jobDef, err = mariadb.CreateOrUpdateDbAccountJob(
 			dbGalera, instance, "", dbHostname,
 			dbContainerImage, serviceAccountName, dbGalera.Spec.NodeSelector)
@@ -287,8 +273,6 @@ func (r *MariaDBAccountReconciler) reconcileDelete(
 
 	var mariadbDatabase *databasev1beta1.MariaDBDatabase
 	var err error
-
-	log.Info("Reconcile MariaDBAccount delete")
 
 	if instance.IsUserAccount() {
 		mariadbDatabase, result, err = r.getMariaDBDatabaseForDelete(ctx, log, helper, instance)

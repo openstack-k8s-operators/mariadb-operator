@@ -140,6 +140,6 @@ replace k8s.io/kube-openapi => k8s.io/kube-openapi v0.0.0-20260127142750-a19766b
 
 replace sigs.k8s.io/controller-runtime => sigs.k8s.io/controller-runtime v0.23.3 //allow-merging
 
-replace github.com/openstack-k8s-operators/lib-common/modules/common => github.com/abays/lib-common/modules/common v0.0.0-20261215160448-38933295e8a1
+replace github.com/openstack-k8s-operators/lib-common/modules/common => github.com/lmiccini/lib-common/modules/common v0.0.0-20261217085347-c9991dddcf96
 
 replace github.com/openstack-k8s-operators/lib-common/modules/users => github.com/abays/lib-common/modules/users v0.0.0-20261215160448-38933295e8a1
