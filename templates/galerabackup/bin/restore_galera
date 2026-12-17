@@ -122,6 +122,14 @@ fi
 
 log "Retrieve user credentials for Galera cluster ${DB}"
 export MYSQL_CONN_PARAMS=$MYSQL_OPTS
+# Turn off errexit and nounset from here to the end, starting with the
+# credential fetch. The restore loop below checks each backup file with
+# 'cmd; if [ $? -eq 0 ]', reports a file that failed to load, and moves on to
+# the next one. With errexit on, the restore would stop at the first failed
+# file. Also, a failed fetch leaves $MYSQL_PWD unset. The script should then
+# go on and report the authentication error below, instead of exiting here.
+set +eu
+
 . /var/lib/operator-scripts/mysql_root_auth.sh
 dbpass=$MYSQL_PWD
 test -n "$MYSQL_PWD"
