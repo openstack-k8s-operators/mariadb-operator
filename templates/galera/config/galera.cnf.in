@@ -8,7 +8,7 @@ key_buffer_size = 16M
 
 [mysqld]
 basedir = /usr
-bind-address = { PODNAME }
+bind-address = *
 binlog_format = ROW
 datadir = /var/lib/mysql
 default-storage-engine = innodb
@@ -40,6 +40,7 @@ wsrep_cluster_name = galera_cluster
 wsrep_convert_LOCK_to_trx = 0
 wsrep_debug = 0
 wsrep_on = ON
+wsrep_node_address = { PODFQDN }
 wsrep_provider = /usr/lib64/galera/libgalera_smm.so
 wsrep_provider_options = pc.wait_prim_timeout=PT5S;gcache.recover=no;gmcast.listen_addr=tcp://{ PODIP }:4567
 wsrep_retry_autocommit = 1
