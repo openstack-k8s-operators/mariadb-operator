@@ -6,7 +6,7 @@ require (
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
-	github.com/openstack-k8s-operators/infra-operator/apis v0.6.1-0.20261214164612-350b9d73dab1
+	github.com/openstack-k8s-operators/infra-operator/apis v0.6.1-0.20261221134812-893874419e53
 	github.com/openstack-k8s-operators/lib-common/modules/common v0.6.1-0.20261218142211-5578b846c5aa
 	k8s.io/api v0.33.13
 	k8s.io/apimachinery v0.33.13
